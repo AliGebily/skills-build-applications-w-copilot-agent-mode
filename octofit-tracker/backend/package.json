@@ -5,7 +5,7 @@
     "build": "tsc --noEmit",
     "test": "vitest run",
     "test:data": "vitest run tests/data.contract.test.ts",
-    "test:api": "vitest run tests/api.contract.test.ts",
+    "test:api": "vitest run tests/api.contract.test.ts tests/api.logic.test.ts",
     "seed": "tsx src/scripts/seed.ts"
   },
   "dependencies": {
