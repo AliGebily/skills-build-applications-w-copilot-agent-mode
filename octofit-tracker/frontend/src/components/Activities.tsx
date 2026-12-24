@@ -14,6 +14,7 @@ export default function Activities() {
     let active = true;
     getJson<{ activities: Activity[] }>('/api/activities')
       .then(({ activities }) => {
+        if (!Array.isArray(activities)) throw new Error('Invalid API response');
         if (active) setState({ status: 'loaded', activities });
       })
       .catch((error: unknown) => {
