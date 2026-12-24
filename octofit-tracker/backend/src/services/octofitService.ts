@@ -51,16 +51,57 @@ export async function listTeams() {
   return Team.find().lean();
 }
 
-export async function createTeam(_input: unknown) {
-  throw Object.assign(new Error('Team validation is not implemented yet'), { status: 501 });
+export async function createTeam(input: unknown) {
+  if (!isRecord(input)) {
+    throw Object.assign(new Error('Team input must be an object'), { status: 400 });
+  }
+
+  const { name, mascot, members } = input;
+  if (
+    typeof name !== 'string' || name.trim().length === 0 ||
+    typeof mascot !== 'string' || mascot.trim().length === 0 ||
+    (members !== undefined && (!Array.isArray(members) ||
+      members.some((member: unknown) => typeof member !== 'string' || !mongoose.isObjectIdOrHexString(member))))
+  ) {
+    throw Object.assign(new Error('Team requires a name, mascot, and valid member IDs'), { status: 400 });
+  }
+
+  return Team.create({ name, mascot, members });
 }
 
 export async function getLeaderboard() {
-  return [];
+  const teams = await Team.aggregate<{ teamName: string; totalPoints: number }>([
+    { $lookup: { from: Activity.collection.name, localField: '_id', foreignField: 'team', as: 'activities' } },
+    { $project: { _id: 0, teamName: '$name', totalPoints: { $sum: '$activities.points' } } },
+    { $sort: { totalPoints: -1, teamName: 1 } },
+  ]);
+  return teams.map((team, index) => ({ ...team, rank: index + 1 }));
 }
 
-export async function suggestWorkouts(_userEmail: string) {
-  return Workout.find().limit(1).lean();
+export async function suggestWorkouts(userEmail: string) {
+  const user = await User.findOne({ email: userEmail }).lean();
+  if (!user) {
+    throw Object.assign(new Error('User not found'), { status: 404 });
+  }
+
+  const [activities, workouts] = await Promise.all([
+    Activity.find({ user: user._id }).sort({ occurredAt: -1 }).limit(10).lean(),
+    Workout.find().lean(),
+  ]);
+  const goal = user.fitnessGoal.trim().toLowerCase();
+  const activityTypes = new Set(activities.map((activity) => activity.type.trim().toLowerCase()));
+  return workouts
+    .filter((workout) => {
+      const focus = workout.focus.trim().toLowerCase();
+      return focus === goal || activityTypes.has(focus);
+    })
+    .sort((a, b) => Number(b.focus.trim().toLowerCase() === goal) - Number(a.focus.trim().toLowerCase() === goal))
+    .map((workout) => ({
+      ...workout,
+      reason: workout.focus.trim().toLowerCase() === goal
+        ? `Matches your ${user.fitnessGoal} goal.`
+        : `Matches your recent ${workout.focus} activity.`,
+    }));
 }
 
 export { User };
