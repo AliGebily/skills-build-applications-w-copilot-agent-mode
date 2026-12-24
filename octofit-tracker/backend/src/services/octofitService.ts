@@ -66,6 +66,13 @@ export async function createTeam(input: unknown) {
     throw Object.assign(new Error('Team requires a name, mascot, and valid member IDs'), { status: 400 });
   }
 
+  if (Array.isArray(members)) {
+    const memberIds = [...new Set(members.map((member) => String(member).toLowerCase()))];
+    const existingMembers = await User.countDocuments({ _id: { $in: memberIds } });
+    if (existingMembers !== memberIds.length) {
+      throw Object.assign(new Error('Team member was not found'), { status: 404 });
+    }
+  }
   return Team.create({ name, mascot, members });
 }
 
